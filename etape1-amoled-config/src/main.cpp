@@ -5,6 +5,10 @@
 #include <lvgl.h>
 #include <XPowersLib.h>
 
+// Adresses I2C
+#define PCA9546_ADDR 0x70    // Multiplexeur
+#define MPRLS_ADDR 0x18      // Capteur pression
+
 LilyGo_Class amoled;
 XPowersAXP2101 power;
 
@@ -103,6 +107,23 @@ void updateValues()
     phase += 0.25f;
 }
 
+// === FONCTION MUX ===
+void initMultiplexer()
+{
+    Serial.println("[MUX] Initialisation PCA9546...");
+    
+    // Tenter de sélectionner le canal 0
+    Wire.beginTransmission(PCA9546_ADDR);
+    Wire.write(0x01);  // Sélectionner canal 0 (bit 0)
+    int result = Wire.endTransmission();
+    
+    if (result == 0) {
+        Serial.println("✓ MUX canal 0 sélectionné");
+    } else {
+        Serial.println("✗ Erreur MUX - code: " + String(result));
+    }
+}
+
 void setup()
 {
     Serial.begin(115200);
@@ -176,6 +197,8 @@ void setup()
     lv_obj_set_style_text_font(labelBattery, &lv_font_montserrat_12, 0);
     lv_obj_align(labelBattery, LV_ALIGN_BOTTOM_MID, 0, -10);
 
+    initMultiplexer();
+    
     Serial.println("=== BOUZINED ETAPE 1 - DEMARRAGE ===");
     Serial.println("✓ Écran AMOLED initialisé");
     Serial.println("✓ LVGL Helper démarré");
