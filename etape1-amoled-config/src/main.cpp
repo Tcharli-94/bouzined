@@ -1,3 +1,4 @@
+// -*- coding: utf-8 -*-
 #include <Arduino.h>
 #include "LilyGo_AMOLED.h"
 #include "LV_Helper.h"
@@ -26,9 +27,12 @@ void updateBatteryDisplay()
     }
     lastBatteryUpdate = millis();
 
-    float voltage = 3.7f;  // Valeur de test
-    int percentage = 75;   // Valeur de test
-    bool isCharging = false; // Valeur de test
+    float voltage = amoled.getBattVoltage() / 1000.0f;
+    // Calculer le pourcentage depuis la tension (3.0V = 0%, 4.2V = 100%)
+    int percentage = (int)((voltage - 3.0f) / (4.2f - 3.0f) * 100.0f);
+    if (percentage < 0) percentage = 0;
+    if (percentage > 100) percentage = 100;
+    bool isCharging = amoled.isCharging();
 
     // Créer la barre de progression visuelle
     String barreProgression = "";
@@ -116,8 +120,19 @@ void setup()
     amoled.setBrightness(200); // Augmente la luminosité pour AMOLED
     beginLvglHelper(amoled);
 
-    // === INITIALISER BATTERIE (AXP2101) ===  
-    Serial.println("✓ Batterie AXP2101 intégrée (lecture via amoled)");
+    // === INITIALISER BATTERIE (AXP2101) ===
+    Wire.begin(21, 20);
+    delay(100);
+
+    // Lire la tension initiale
+    float voltage = amoled.getBattVoltage() / 1000.0f;
+    int percent = amoled.getBatteryPercent();
+
+    Serial.print("✓ Batterie AXP2101 initialisée - Tension: ");
+    Serial.print(voltage);
+    Serial.print("V - Niveau: ");
+    Serial.print(percent);
+    Serial.println("%");
 
     // === CRÉER INTERFACE LVGL ===
     lv_obj_set_style_bg_color(lv_scr_act(), lv_color_black(), 0);
