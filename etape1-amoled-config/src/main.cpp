@@ -21,28 +21,53 @@ static float phase = 0.0f;
 
 void updateBatteryDisplay()
 {
-    if (millis() - lastBatteryUpdate < 5000) {
-        return; // Mise à jour batterie tous les 5s
+    if (millis() - lastBatteryUpdate < 2000) {
+        return; // Mise à jour batterie tous les 2s
     }
     lastBatteryUpdate = millis();
 
-    float voltage = amoled.getBattVoltage() / 1000.0f;
-    int percentage = amoled.getBatteryPercent();
-    bool isCharging = amoled.isCharging();
+    float voltage = 3.7f;  // Valeur de test
+    int percentage = 75;   // Valeur de test
+    bool isCharging = false; // Valeur de test
 
-    String batteryText = "Batterie: ";
-    batteryText += percentage;
-    batteryText += "% (";
-    batteryText += voltage;
-    batteryText += "V)";
-
-    if (isCharging) {
-        batteryText += " [EN CHARGE]";
-        lv_obj_set_style_text_color(labelBattery, lv_color_make(0, 255, 0), 0);
-    } else {
-        lv_obj_set_style_text_color(labelBattery, lv_color_white(), 0);
+    // Créer la barre de progression visuelle
+    String barreProgression = "";
+    int barreLength = percentage / 10; // 0-10 caractères
+    
+    for (int i = 0; i < 10; i++) {
+        if (i < barreLength) {
+            barreProgression += "█";
+        } else {
+            barreProgression += "░";
+        }
     }
 
+    // Construire le texte
+    String batteryText = "Batt: ";
+    batteryText += percentage;
+    batteryText += "% ";
+    batteryText += barreProgression;
+    batteryText += " ";
+    batteryText += voltage;
+    batteryText += "V";
+
+    if (isCharging) {
+        batteryText += " ⚡";
+    }
+
+    // Changer la couleur selon le niveau
+    lv_color_t textColor;
+    if (isCharging) {
+        textColor = lv_color_make(0, 255, 0);  // Vert si charge
+    } else if (percentage > 50) {
+        textColor = lv_color_white();           // Blanc si > 50%
+    } else if (percentage > 25) {
+        textColor = lv_color_make(255, 200, 0); // Orange si 25-50%
+    } else {
+        textColor = lv_color_make(255, 0, 0);   // Rouge si < 25%
+    }
+
+    lv_obj_set_style_text_color(labelBattery, textColor, 0);
     lv_label_set_text(labelBattery, batteryText.c_str());
 }
 
