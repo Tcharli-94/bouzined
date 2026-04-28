@@ -1,8 +1,8 @@
 /**
  * BOUZINED - 05b_POWER_BUTTON
- * Appui long BOOT (2s) -> deep sleep (extinction pratique)
- * Appui RST -> reveil / redemarrage normal
- * GPIO0 = bouton BOOT
+ * CORRECTION : ajout amoled.enableCharge() dans setup()
+ *              Serial affiche etat charge via BQ25896
+ * Appui long BOOT (2s) -> deep sleep | RST -> reveil
  */
 
 #include <Arduino.h>
@@ -26,10 +26,9 @@ const unsigned long BATT_INTERVAL = 5000;
 float t = 0.0;
 
 #define MUX_ADDR      0x70
-#define BOOT_PIN      0         // GPIO0 = bouton BOOT
-#define LONG_PRESS_MS 2000      // 2 secondes pour deep sleep
+#define BOOT_PIN      0
+#define LONG_PRESS_MS 2000
 
-// Variables bouton
 unsigned long bootPressStart = 0;
 bool bootPressed = false;
 
@@ -43,6 +42,7 @@ bool selectMuxChannel(uint8_t channel) {
 void updateBattery() {
     uint16_t voltage_mv = amoled.getBattVoltage();
     bool vbus = amoled.isVbusIn();
+    bool charging = amoled.isCharging();
 
     int percent = 0;
     if (voltage_mv >= 4200) percent = 100;
@@ -60,40 +60,35 @@ void updateBattery() {
     if (vbus) lv_label_set_text_fmt(label_batt, "%d%% %s", percent, LV_SYMBOL_CHARGE);
     else lv_label_set_text_fmt(label_batt, "%d%%", percent);
     lv_obj_set_style_text_color(label_batt, color, 0);
+
+    Serial.printf("Batterie : %d mV -> %d%% | USB : %s | Charge : %s | ChargeON : %s\n",
+                  voltage_mv, percent,
+                  vbus ? "OUI" : "NON",
+                  charging ? "OUI" : "NON",
+                  amoled.isCharging() ? "OUI" : "NON");
 }
 
 void goToSleep() {
-    Serial.println("Deep sleep dans 2s... (appuie sur RST pour rallumer)");
-
-    // Message a l'ecran avant extinction
+    Serial.println("Deep sleep dans 1.5s... (appuie sur RST pour rallumer)");
     lv_obj_t *msg = lv_label_create(lv_scr_act());
     lv_label_set_text(msg, "Extinction...");
     lv_obj_align(msg, LV_ALIGN_BOTTOM_MID, 0, -20);
     lv_obj_set_style_text_color(msg, lv_color_make(255, 100, 100), 0);
     lv_obj_set_style_text_font(msg, &lv_font_montserrat_16, 0);
     lv_task_handler();
-
     delay(1500);
-
-    // Eteint l'ecran
     amoled.setBrightness(0);
-
-    // Deep sleep - reveil uniquement sur RST (reset hardware)
     esp_deep_sleep_start();
 }
 
 void checkBootButton() {
-    bool currentState = (digitalRead(BOOT_PIN) == LOW); // LOW = appuye
-
+    bool currentState = (digitalRead(BOOT_PIN) == LOW);
     if (currentState && !bootPressed) {
-        // Debut appui
         bootPressed = true;
         bootPressStart = millis();
     } else if (!currentState && bootPressed) {
-        // Fin appui - appui court ignore
         bootPressed = false;
     } else if (currentState && bootPressed) {
-        // Appui en cours - verifie duree
         if (millis() - bootPressStart >= LONG_PRESS_MS) {
             goToSleep();
         }
@@ -106,7 +101,6 @@ void setup() {
     Serial.println("=== BOUZINED 05b_POWER_BUTTON - DEMARRAGE ===");
     Serial.println("Appui long BOOT (2s) = deep sleep | RST = reveil");
 
-    // Config bouton BOOT
     pinMode(BOOT_PIN, INPUT_PULLUP);
 
     if (!amoled.begin()) {
@@ -114,10 +108,19 @@ void setup() {
         while (1) delay(1000);
     }
     amoled.setBrightness(200);
-    Serial.println("AMOLED OK");
+
+    // Activation correcte du PMU
+    amoled.enableBattDetection();
+    amoled.enableVbusVoltageMeasure();
+    amoled.enableBattVoltageMeasure();
+
+    // Activation explicite du chargeur BQ25896
+    amoled.enableCharge();
+    Serial.printf("Charge activee : %s\n", amoled.isCharging() ? "OUI" : "NON");
+    Serial.println("AMOLED + PMU + Charge OK");
 
     Wire.begin(21, 20);
-    selectMuxChannel(4); // MUX desactive au demarrage
+    selectMuxChannel(4);
     Serial.println("I2C + MUX OK");
 
     beginLvglHelper(amoled);
@@ -125,14 +128,12 @@ void setup() {
 
     lv_obj_set_style_bg_color(lv_scr_act(), lv_color_black(), 0);
 
-    // Titre
     lv_obj_t *title = lv_label_create(lv_scr_act());
     lv_label_set_text(title, "BOUZINED v0.5b");
     lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 10);
     lv_obj_set_style_text_color(title, lv_color_white(), 0);
     lv_obj_set_style_text_font(title, &lv_font_montserrat_28, 0);
 
-    // Barre batterie
     bar_batt = lv_bar_create(lv_scr_act());
     lv_obj_set_size(bar_batt, 60, 12);
     lv_obj_align(bar_batt, LV_ALIGN_TOP_RIGHT, -10, 14);
@@ -146,7 +147,6 @@ void setup() {
     lv_obj_set_style_text_color(label_batt, lv_color_white(), 0);
     lv_obj_set_style_text_font(label_batt, &lv_font_montserrat_16, 0);
 
-    // Labels CH
     label_ch1 = lv_label_create(lv_scr_act());
     lv_obj_align(label_ch1, LV_ALIGN_LEFT_MID, 20, -60);
     lv_obj_set_style_text_color(label_ch1, lv_color_white(), 0);
@@ -167,7 +167,6 @@ void setup() {
     lv_obj_set_style_text_color(label_ch4, lv_color_white(), 0);
     lv_obj_set_style_text_font(label_ch4, &lv_font_montserrat_16, 0);
 
-    // Hint bouton
     lv_obj_t *hint = lv_label_create(lv_scr_act());
     lv_label_set_text(hint, "BOOT 2s = eteindre");
     lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -10);
