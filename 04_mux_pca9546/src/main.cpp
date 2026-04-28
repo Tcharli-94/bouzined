@@ -113,6 +113,10 @@ void setup() {
         while (1) delay(1000);
     }
     amoled.setBrightness(200);
+    amoled.enableBattDetection();
+    amoled.enableVbusVoltageMeasure();
+    amoled.enableBattVoltageMeasure();
+    amoled.enableCharge();
     Serial.println("AMOLED OK");
 
     // Init I2C
